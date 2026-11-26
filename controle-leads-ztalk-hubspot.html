@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Controle de Leads — Ztalk / HubSpot</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f3f4f6;color:#111827}
+header{background:#111827;color:#fff;padding:24px 18px;text-align:center}
+header h1{margin:0 0 6px;font-size:27px}
+header p{margin:0;color:#d1d5db}
+.tabs{max-width:900px;margin:20px auto 0;padding:0 16px;display:flex;gap:10px}
+.tab{flex:1;background:#d1d5db;color:#374151;font-size:17px}
+.tab.active{background:#111827;color:white}
+.container{max-width:900px;margin:18px auto;padding:0 16px}
+.top{display:flex;justify-content:flex-end;margin-bottom:16px}
+button{border:0;border-radius:10px;padding:11px 15px;font-weight:700;cursor:pointer}
+.reset{background:#fee2e2;color:#991b1b}
+.card{background:white;border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:0 3px 12px #00000012}
+.row{display:flex;align-items:center;justify-content:space-between;gap:15px}
+.name{font-size:21px;font-weight:800}
+.total{font-size:15px;color:#6b7280;margin-top:4px}
+.plus{background:#111827;color:white;font-size:16px;padding:13px 20px;min-width:85px}
+.numbers{display:flex;flex-wrap:wrap;gap:7px;margin-top:15px}
+.num{width:35px;height:35px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:#16a34a;color:white;font-weight:700}
+.history{margin-top:24px;background:white;border-radius:16px;padding:18px;box-shadow:0 3px 12px #00000012}
+.history h2{margin-top:0}
+.item{padding:10px 0;border-bottom:1px solid #e5e7eb}
+.item:last-child{border-bottom:0}
+.empty{color:#6b7280}
+.badge{display:inline-block;margin-left:8px;padding:4px 8px;border-radius:999px;background:#e5e7eb;font-size:12px}
+@media(max-width:600px){.row{align-items:flex-start}.plus{min-width:75px}.name{font-size:18px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>📊 Controle de Leads</h1>
+  <p>Ztalk e HubSpot separados</p>
+</header>
+
+<div class="tabs">
+  <button id="tab-ztalk" class="tab active" onclick="trocar('ztalk')">🟢 ZTALK</button>
+  <button id="tab-hubspot" class="tab" onclick="trocar('hubspot')">🔵 HUBSPOT</button>
+</div>
+
+<div class="container">
+  <div class="top">
+    <button class="reset" onclick="resetar()">🗑️ Zerar esta aba</button>
+  </div>
+  <div id="vendedores"></div>
+
+  <div class="history">
+    <h2>🕐 Histórico</h2>
+    <div id="historico"></div>
+  </div>
+</div>
+
+<script>
+const nomes=["Rubens","Neto","Adriana","Gabi","Taina","Neia","Pedro"];
+const chave="controleLeadsZtalkHubspot";
+const vazio=()=>({contagens:Object.fromEntries(nomes.map(n=>[n,0])),historico:[]});
+let dados=JSON.parse(localStorage.getItem(chave)||"null")||{ztalk:vazio(),hubspot:vazio()};
+let aba="ztalk";
+
+function salvar(){localStorage.setItem(chave,JSON.stringify(dados));}
+
+function trocar(nova){
+  aba=nova;
+  document.getElementById("tab-ztalk").classList.toggle("active",aba==="ztalk");
+  document.getElementById("tab-hubspot").classList.toggle("active",aba==="hubspot");
+  render();
+}
+
+function adicionar(nome){
+  const d=dados[aba];
+  d.contagens[nome]++;
+  const numero=d.contagens[nome];
+  const agora=new Date();
+  const hora=agora.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+  d.historico.unshift({nome,numero,hora});
+  salvar();
+  render();
+}
+
+function resetar(){
+  const nome=aba==="ztalk"?"ZTALK":"HUBSPOT";
+  if(!confirm("Zerar a contagem e o histórico do "+nome+"?")) return;
+  dados[aba]=vazio();
+  salvar();
+  render();
+}
+
+function render(){
+  const d=dados[aba];
+  document.getElementById("vendedores").innerHTML=nomes.map(nome=>{
+    const total=d.contagens[nome]||0;
+    let nums="";
+    for(let i=1;i<=total;i++) nums+=`<div class="num">${i}</div>`;
+    return `<div class="card">
+      <div class="row">
+        <div><div class="name">${nome}</div><div class="total">Total: <b>${total}</b> lead${total===1?"":"s"}</div></div>
+        <button class="plus" onclick="adicionar('${nome}')">+1</button>
+      </div>
+      <div class="numbers">${nums||'<span class="total">Nenhum lead enviado ainda.</span>'}</div>
+    </div>`;
+  }).join("");
+
+  const hist=document.getElementById("historico");
+  hist.innerHTML=d.historico.length
+    ? d.historico.map(x=>`<div class="item">✅ <b>${x.nome}</b> — Lead #${x.numero} <span class="badge">${x.hora}</span></div>`).join("")
+    : '<div class="empty">Nenhum lead enviado nesta aba ainda.</div>';
+}
+render();
+</script>
+</body>
+</html>
