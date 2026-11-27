@@ -1,4 +1,4 @@
-
+```html
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -40,13 +40,13 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .search{width:100%;padding:12px;border:1px solid #d1d5db;border-radius:10px;font-size:15px;margin-bottom:10px}
 .secondary{background:#e5e7eb;color:#374151;padding:10px 14px}
 .danger{background:#fee2e2;color:#991b1b;padding:10px 14px}
-.undo{background:#fef3c7;color:#92400e;padding:8px 11px}
 .empty{color:#6b7280}
 .numbers{display:flex;gap:5px;flex-wrap:wrap;margin-top:10px}
 .num{width:29px;height:29px;border-radius:7px;background:#16a34a;color:white;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
 .status{font-size:13px;color:#6b7280;margin-top:12px}
 .status.online{color:#15803d}
 .status.waiting{color:#b45309}
+
 @media(max-width:700px){
   .cards{grid-template-columns:1fr}
   .history-item{align-items:flex-start;flex-direction:column}
@@ -76,44 +76,68 @@ button:disabled{opacity:.5;cursor:not-allowed}
       <small>LEADS HOJE</small>
       <div id="totalHoje" class="value">0</div>
     </div>
+
     <div class="summary">
-      <small>ZTALK</small>
+      <small>ZTALK HOJE</small>
       <div id="totalZtalk" class="value">0</div>
     </div>
+
     <div class="summary">
-      <small>HUBSPOT</small>
+      <small>HUBSPOT HOJE</small>
       <div id="totalHub" class="value">0</div>
     </div>
   </div>
 
   <div class="section">
-    <h2>👥 Vendedores</h2>
+    <h2>👥 Vendedores — Hoje</h2>
+
     <div id="vendedores"></div>
-    <div id="status" class="status">Conectando à planilha...</div>
+
+    <div id="status" class="status">
+      Conectando à planilha...
+    </div>
   </div>
 
   <div class="section">
-    <h2>🕐 Últimos envios</h2>
-    <input id="busca" class="search"
+    <h2>🕐 Últimos envios de hoje</h2>
+
+    <input
+      id="busca"
+      class="search"
       placeholder="Pesquisar vendedor, sistema ou horário..."
-      oninput="renderHistorico()">
+      oninput="renderHistorico()"
+    >
+
     <div id="historico"></div>
   </div>
 
   <div class="section">
     <div class="actions">
-      <button class="secondary" onclick="desfazer()">↩️ Desfazer último</button>
-      <button class="danger" onclick="zerarAtual()">🗑️ Zerar contagem da aba</button>
+      <button class="secondary" onclick="desfazer()">
+        ↩️ Desfazer último
+      </button>
+
+      <button class="danger" onclick="zerarAtual()">
+        🗑️ Zerar contagem de hoje
+      </button>
     </div>
   </div>
 
 </div>
 
 <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbyL_sUCKKFb5narDcDMobNHUdJjfqS9sNQY_LWxegOhtO3I6r1OGTUF9oFcKJcaVe8/exec";
+
+const API_URL =
+"https://script.google.com/macros/s/AKfycbyL_sUCKKFb5narDcDMobNHUdJjfqS9sNQY_LWxegOhtO3I6r1OGTUF9oFcKJcaVe8/exec";
 
 const nomes = [
-  "Rubens","Neto","Adriana","Gabi","Taina","Neia","Pedro"
+  "Rubens",
+  "Neto",
+  "Adriana",
+  "Gabi",
+  "Taina",
+  "Neia",
+  "Pedro"
 ];
 
 let dados = {
@@ -126,388 +150,1004 @@ let sincronizando = false;
 let lendo = false;
 let contadorCallback = 0;
 
-function vazio() {
+
+/* ==========================================
+   CRIAR ESTRUTURA VAZIA
+========================================== */
+
+function vazio(){
+
   return {
-    contagens: Object.fromEntries(nomes.map(n => [n, 0])),
-    historico: []
+    contagens:
+      Object.fromEntries(
+        nomes.map(n => [n,0])
+      ),
+
+    historico:[]
   };
+
 }
 
-function hoje() {
-  return new Date().toLocaleDateString("pt-BR");
+
+/* ==========================================
+   DATA DE HOJE
+========================================== */
+
+function hoje(){
+
+  const agora = new Date();
+
+  return agora.toLocaleDateString(
+    "pt-BR"
+  );
+
 }
 
-function total(s) {
-  return Object.values(dados[s].contagens)
-    .reduce((a,b) => a+b, 0);
+
+/* ==========================================
+   TOTAL
+========================================== */
+
+function total(sistema){
+
+  return Object.values(
+    dados[sistema].contagens
+  ).reduce(
+    (a,b) => a+b,
+    0
+  );
+
 }
 
-function mostrarStatus(mensagem, tipo) {
-  const el = document.getElementById("status");
+
+/* ==========================================
+   STATUS
+========================================== */
+
+function mostrarStatus(
+  mensagem,
+  tipo
+){
+
+  const el =
+    document.getElementById("status");
+
   el.textContent = mensagem;
-  el.className = "status " + (tipo || "");
+
+  el.className =
+    "status " +
+    (tipo || "");
+
 }
 
-// ==========================================
-// ATUALIZAÇÃO COMPARTILHADA
-// ==========================================
 
-function atualizar() {
-  if (sincronizando || lendo) return;
+/* ==========================================
+   FILTRAR SOMENTE HOJE
+========================================== */
+
+function filtrarHoje(resposta){
+
+  const resultado = {
+    ztalk: vazio(),
+    hubspot: vazio()
+  };
+
+
+  ["ztalk","hubspot"].forEach(
+    sistema => {
+
+      if(
+        !resposta[sistema] ||
+        !resposta[sistema].historico
+      ){
+
+        return;
+
+      }
+
+
+      resposta[sistema]
+        .historico
+        .forEach(item => {
+
+          /*
+             O Apps Script envia a data
+             no formato dd/MM/yyyy.
+          */
+
+          if(
+            item.data !== hoje()
+          ){
+
+            return;
+
+          }
+
+
+          const nome =
+            String(item.nome);
+
+
+          if(
+            !nomes.includes(nome)
+          ){
+
+            return;
+
+          }
+
+
+          resultado[sistema]
+            .contagens[nome]++;
+
+
+          resultado[sistema]
+            .historico
+            .push(item);
+
+        });
+
+    });
+
+
+  return resultado;
+
+}
+
+
+/* ==========================================
+   ATUALIZAR DA PLANILHA
+========================================== */
+
+function atualizar(){
+
+  if(
+    sincronizando ||
+    lendo
+  ){
+
+    return;
+
+  }
+
 
   lendo = true;
 
-  const callback = "painelCallback_" + (++contadorCallback);
-  const script = document.createElement("script");
+
+  const callback =
+    "painelCallback_" +
+    (++contadorCallback);
+
+
+  const script =
+    document.createElement("script");
+
 
   let finalizado = false;
 
-  const timeout = setTimeout(() => {
-    concluir();
-    mostrarStatus("Conexão lenta. Tentando novamente...", "waiting");
-  }, 10000);
 
-  function concluir() {
-    if (finalizado) return;
+  const timeout =
+    setTimeout(() => {
+
+      concluir();
+
+      mostrarStatus(
+        "Conexão lenta. Tentando novamente...",
+        "waiting"
+      );
+
+    },10000);
+
+
+  function concluir(){
+
+    if(finalizado){
+
+      return;
+
+    }
+
+
     finalizado = true;
 
     clearTimeout(timeout);
+
     delete window[callback];
 
     script.remove();
+
     lendo = false;
+
   }
 
-  window[callback] = function(resposta) {
-    concluir();
 
-    if (resposta && resposta.ztalk && resposta.hubspot) {
-      dados = resposta;
-      render();
+  window[callback] =
+    function(resposta){
+
+      concluir();
+
+
+      if(
+        resposta &&
+        resposta.ztalk &&
+        resposta.hubspot
+      ){
+
+        /*
+          AQUI ESTÁ A MUDANÇA PRINCIPAL:
+
+          Pegamos a planilha inteira,
+          mas colocamos no painel
+          SOMENTE os registros de hoje.
+        */
+
+        dados =
+          filtrarHoje(resposta);
+
+
+        render();
+
+
+        mostrarStatus(
+          "● Sincronizado com a planilha • Hoje: " +
+          hoje(),
+          "online"
+        );
+
+      }
+
+      else{
+
+        mostrarStatus(
+          "Resposta inválida da planilha.",
+          "waiting"
+        );
+
+      }
+
+    };
+
+
+  script.onerror =
+    function(){
+
+      concluir();
+
       mostrarStatus(
-        "● Sincronizado com a planilha",
-        "online"
+        "Falha de conexão. Tentando novamente...",
+        "waiting"
       );
-    } else {
-      mostrarStatus("Resposta inválida da planilha.", "waiting");
-    }
-  };
 
-  script.onerror = function() {
-    concluir();
-    mostrarStatus("Falha de conexão. Tentando novamente...", "waiting");
-  };
+    };
 
-  script.src = API_URL +
-    "?callback=" + callback +
-    "&_=" + Date.now();
 
-  document.body.appendChild(script);
+  script.src =
+    API_URL +
+    "?callback=" +
+    callback +
+    "&_=" +
+    Date.now();
+
+
+  document.body.appendChild(
+    script
+  );
+
 }
 
-// ==========================================
-// ENVIO DE ALTERAÇÕES
-// ==========================================
 
-function enviarAcao(payload, snapshot) {
-  if (sincronizando) return;
+/* ==========================================
+   ENVIAR ALTERAÇÃO
+========================================== */
+
+function enviarAcao(
+  payload,
+  snapshot
+){
+
+  if(sincronizando){
+
+    return;
+
+  }
+
 
   sincronizando = true;
+
   bloquearBotoes(true);
 
-  mostrarStatus("Salvando na planilha...", "waiting");
 
-  fetch(API_URL, {
-    method: "POST",
-    mode: "no-cors",
-    headers: {
-      "Content-Type": "text/plain;charset=utf-8"
-    },
-    body: JSON.stringify(payload)
-  })
+  mostrarStatus(
+    "Salvando na planilha...",
+    "waiting"
+  );
+
+
+  fetch(
+    API_URL,
+    {
+      method:"POST",
+
+      mode:"no-cors",
+
+      headers:{
+        "Content-Type":
+        "text/plain;charset=utf-8"
+      },
+
+      body:
+        JSON.stringify(payload)
+    }
+  )
+
   .then(() => {
+
     sincronizando = false;
+
     bloquearBotoes(false);
 
-    mostrarStatus("Registro enviado. Sincronizando...", "waiting");
 
-    // Consulta novamente assim que o servidor terminar
-    setTimeout(atualizar, 250);
+    mostrarStatus(
+      "Registro enviado. Sincronizando...",
+      "waiting"
+    );
+
+
+    setTimeout(
+      atualizar,
+      300
+    );
+
   })
+
   .catch(() => {
+
     dados = snapshot;
+
     sincronizando = false;
+
     bloquearBotoes(false);
 
     render();
 
-    mostrarStatus("Falha ao salvar. Confira sua conexão.", "waiting");
 
-    alert("Não foi possível salvar o registro. Tente novamente.");
-  });
-}
-
-function bloquearBotoes(bloquear) {
-  document.querySelectorAll(".plus").forEach(botao => {
-    botao.disabled = bloquear;
-  });
-}
-
-// ==========================================
-// ADICIONAR LEAD
-// ==========================================
-
-function adicionar(sistema, nome) {
-  if (sincronizando) return;
-
-  const snapshot = JSON.parse(JSON.stringify(dados));
-
-  const numero = dados[sistema].contagens[nome] + 1;
-  const agora = new Date();
-
-  // Atualização imediata na tela
-  dados[sistema].contagens[nome]++;
-
-  dados[sistema].historico.unshift({
-    nome: nome,
-    numero: numero,
-    hora: agora.toLocaleTimeString("pt-BR"),
-    data: agora.toLocaleDateString("pt-BR"),
-    ordem: Date.now()
-  });
-
-  render();
-
-  mostrarStatus("Atualizado na tela. Salvando na planilha...", "waiting");
-
-  enviarAcao({
-    action: "add",
-    sistema: sistema,
-    vendedor: nome
-  }, snapshot);
-}
-
-// ==========================================
-// TROCAR ABA
-// ==========================================
-
-function trocarAba(n) {
-  aba = n;
-
-  ["tabTodos","tabZtalk","tabHub"].forEach(id => {
-    document.getElementById(id).classList.remove("active");
-  });
-
-  document.getElementById(
-    n === "todos" ? "tabTodos" :
-    n === "ztalk" ? "tabZtalk" : "tabHub"
-  ).classList.add("active");
-
-  render();
-}
-
-// ==========================================
-// DESFAZER
-// ==========================================
-
-function desfazer() {
-  if (sincronizando) return;
-
-  const sistemas = aba === "todos"
-    ? ["ztalk","hubspot"]
-    : [aba];
-
-  const lista = sistemas.flatMap(s =>
-    dados[s].historico.map(x => ({...x, sistema:s}))
-  ).sort((a,b) => Number(b.ordem || 0) - Number(a.ordem || 0));
-
-  if (!lista.length) {
-    alert("Não há nenhum envio para desfazer.");
-    return;
-  }
-
-  const ultimo = lista[0];
-
-  if (!confirm(
-    "Desfazer o último registro de " +
-    ultimo.sistema.toUpperCase() + "?"
-  )) return;
-
-  const snapshot = JSON.parse(JSON.stringify(dados));
-
-  dados[ultimo.sistema].historico =
-    dados[ultimo.sistema].historico.filter(
-      x => Number(x.ordem) !== Number(ultimo.ordem)
+    mostrarStatus(
+      "Falha ao salvar. Confira sua conexão.",
+      "waiting"
     );
 
-  dados[ultimo.sistema].contagens[ultimo.nome]--;
 
-  render();
+    alert(
+      "Não foi possível salvar o registro."
+    );
 
-  enviarAcao({
-    action: "undo",
-    sistema: ultimo.sistema
-  }, snapshot);
-}
-
-// ==========================================
-// ZERAR CONTAGEM
-// ==========================================
-
-function zerarAtual() {
-  if (sincronizando) return;
-
-  const sistema = aba === "todos" ? "todos" : aba;
-
-  if (!confirm(
-    sistema === "todos"
-      ? "Zerar Ztalk e HubSpot?"
-      : "Zerar a contagem de " + sistema.toUpperCase() + "?"
-  )) return;
-
-  const snapshot = JSON.parse(JSON.stringify(dados));
-
-  if (sistema === "todos") {
-    dados.ztalk = vazio();
-    dados.hubspot = vazio();
-  } else {
-    dados[sistema] = vazio();
-  }
-
-  render();
-
-  enviarAcao({
-    action: "reset",
-    sistema: sistema
-  }, snapshot);
-}
-
-// ==========================================
-// DESENHAR PAINEL
-// ==========================================
-
-function render() {
-  document.getElementById("totalZtalk").textContent = total("ztalk");
-  document.getElementById("totalHub").textContent = total("hubspot");
-
-  const totalDoDia = ["ztalk","hubspot"].reduce((s, sistema) => {
-    return s + dados[sistema].historico.filter(
-      x => x.data === hoje()
-    ).length;
-  }, 0);
-
-  document.getElementById("totalHoje").textContent = totalDoDia;
-
-  const sistemas = aba === "todos"
-    ? ["ztalk","hubspot"]
-    : [aba];
-
-  const porVendedor = Object.fromEntries(
-    nomes.map(n => [n, 0])
-  );
-
-  sistemas.forEach(s => {
-    nomes.forEach(n => {
-      porVendedor[n] += dados[s].contagens[n] || 0;
-    });
   });
 
-  document.getElementById("vendedores").innerHTML =
-    nomes.map(nome => {
-      const t = porVendedor[nome];
-
-      const botoes = sistemas.map(s =>
-        `<button class="plus"
-          onclick="adicionar('${s}','${nome}')">
-          +1 ${s === "ztalk" ? "ZT" : "HS"}
-        </button>`
-      ).join(" ");
-
-      let nums = "";
-
-      for (let i = 1; i <= t; i++) {
-        nums += `<span class="num">${i}</span>`;
-      }
-
-      return `
-        <div class="seller">
-          <div class="row">
-            <div>
-              <div class="name">${nome}</div>
-              <div class="total">
-                Total nesta visão: <b>${t}</b>
-              </div>
-            </div>
-            <div class="actions">${botoes}</div>
-          </div>
-          <div class="numbers">${nums}</div>
-        </div>
-      `;
-    }).join("");
-
-  bloquearBotoes(sincronizando);
-  renderHistorico();
 }
 
-// ==========================================
-// HISTÓRICO
-// ==========================================
 
-function renderHistorico() {
-  const q = (
-    document.getElementById("busca").value || ""
-  ).toLowerCase();
+/* ==========================================
+   BLOQUEAR BOTÕES
+========================================== */
 
-  const sistemas = aba === "todos"
-    ? ["ztalk","hubspot"]
-    : [aba];
+function bloquearBotoes(
+  bloquear
+){
+
+  document
+    .querySelectorAll(".plus")
+    .forEach(botao => {
+
+      botao.disabled =
+        bloquear;
+
+    });
+
+}
+
+
+/* ==========================================
+   ADICIONAR LEAD
+========================================== */
+
+function adicionar(
+  sistema,
+  nome
+){
+
+  if(sincronizando){
+
+    return;
+
+  }
+
+
+  const snapshot =
+    JSON.parse(
+      JSON.stringify(dados)
+    );
+
+
+  const numero =
+    dados[sistema]
+      .contagens[nome] + 1;
+
+
+  const agora =
+    new Date();
+
+
+  /*
+    Atualização imediata.
+  */
+
+  dados[sistema]
+    .contagens[nome]++;
+
+
+  dados[sistema]
+    .historico
+    .unshift({
+
+      nome:nome,
+
+      numero:numero,
+
+      hora:
+        agora.toLocaleTimeString(
+          "pt-BR"
+        ),
+
+      data:
+        hoje(),
+
+      ordem:
+        Date.now()
+
+    });
+
+
+  render();
+
+
+  mostrarStatus(
+    "Atualizado na tela. Salvando na planilha...",
+    "waiting"
+  );
+
+
+  enviarAcao(
+    {
+      action:"add",
+
+      sistema:sistema,
+
+      vendedor:nome
+    },
+
+    snapshot
+  );
+
+}
+
+
+/* ==========================================
+   TROCAR ABA
+========================================== */
+
+function trocarAba(n){
+
+  aba = n;
+
+
+  [
+    "tabTodos",
+    "tabZtalk",
+    "tabHub"
+  ].forEach(id => {
+
+    document
+      .getElementById(id)
+      .classList.remove("active");
+
+  });
+
+
+  document
+    .getElementById(
+      n === "todos"
+        ? "tabTodos"
+        : n === "ztalk"
+        ? "tabZtalk"
+        : "tabHub"
+    )
+    .classList.add("active");
+
+
+  render();
+
+}
+
+
+/* ==========================================
+   DESFAZER
+========================================== */
+
+function desfazer(){
+
+  if(sincronizando){
+
+    return;
+
+  }
+
+
+  const sistemas =
+    aba === "todos"
+      ? ["ztalk","hubspot"]
+      : [aba];
+
+
+  const lista =
+    sistemas.flatMap(
+      sistema =>
+        dados[sistema]
+          .historico
+          .map(x => ({
+            ...x,
+            sistema:sistema
+          }))
+    )
+    .sort(
+      (a,b) =>
+        Number(b.ordem || 0) -
+        Number(a.ordem || 0)
+    );
+
+
+  if(!lista.length){
+
+    alert(
+      "Não há nenhum envio de hoje para desfazer."
+    );
+
+    return;
+
+  }
+
+
+  const ultimo =
+    lista[0];
+
+
+  if(
+    !confirm(
+      "Desfazer o último registro de " +
+      ultimo.sistema.toUpperCase() +
+      "?"
+    )
+  ){
+
+    return;
+
+  }
+
+
+  const snapshot =
+    JSON.parse(
+      JSON.stringify(dados)
+    );
+
+
+  dados[ultimo.sistema]
+    .historico =
+      dados[ultimo.sistema]
+        .historico
+        .filter(
+          x =>
+            Number(x.ordem) !==
+            Number(ultimo.ordem)
+        );
+
+
+  dados[ultimo.sistema]
+    .contagens[ultimo.nome]--;
+
+
+  render();
+
+
+  enviarAcao(
+    {
+      action:"undo",
+
+      sistema:
+        ultimo.sistema
+    },
+
+    snapshot
+  );
+
+}
+
+
+/* ==========================================
+   ZERAR
+========================================== */
+
+function zerarAtual(){
+
+  if(sincronizando){
+
+    return;
+
+  }
+
+
+  const sistema =
+    aba === "todos"
+      ? "todos"
+      : aba;
+
+
+  if(
+    !confirm(
+      sistema === "todos"
+        ? "Zerar os registros de hoje do Ztalk e HubSpot?"
+        : "Zerar os registros de hoje do " +
+          sistema.toUpperCase() +
+          "?"
+    )
+  ){
+
+    return;
+
+  }
+
+
+  const snapshot =
+    JSON.parse(
+      JSON.stringify(dados)
+    );
+
+
+  if(sistema === "todos"){
+
+    dados.ztalk =
+      vazio();
+
+    dados.hubspot =
+      vazio();
+
+  }
+
+  else{
+
+    dados[sistema] =
+      vazio();
+
+  }
+
+
+  render();
+
+
+  enviarAcao(
+    {
+      action:"reset",
+
+      sistema:sistema
+    },
+
+    snapshot
+  );
+
+}
+
+
+/* ==========================================
+   DESENHAR PAINEL
+========================================== */
+
+function render(){
+
+  document
+    .getElementById("totalZtalk")
+    .textContent =
+      total("ztalk");
+
+
+  document
+    .getElementById("totalHub")
+    .textContent =
+      total("hubspot");
+
+
+  const totalDoDia =
+    total("ztalk") +
+    total("hubspot");
+
+
+  document
+    .getElementById("totalHoje")
+    .textContent =
+      totalDoDia;
+
+
+  const sistemas =
+    aba === "todos"
+      ? ["ztalk","hubspot"]
+      : [aba];
+
+
+  const porVendedor =
+    Object.fromEntries(
+      nomes.map(
+        n => [n,0]
+      )
+    );
+
+
+  sistemas.forEach(
+    sistema => {
+
+      nomes.forEach(
+        nome => {
+
+          porVendedor[nome] +=
+            dados[sistema]
+              .contagens[nome] || 0;
+
+        }
+      );
+
+    }
+  );
+
+
+  document
+    .getElementById("vendedores")
+    .innerHTML =
+
+      nomes.map(nome => {
+
+        const t =
+          porVendedor[nome];
+
+
+        const botoes =
+          sistemas.map(
+            sistema =>
+
+              `<button
+                class="plus"
+                onclick="adicionar('${sistema}','${nome}')"
+              >
+                +1 ${
+                  sistema === "ztalk"
+                    ? "ZT"
+                    : "HS"
+                }
+              </button>`
+
+          ).join(" ");
+
+
+        let nums = "";
+
+
+        for(
+          let i=1;
+          i<=t;
+          i++
+        ){
+
+          nums +=
+            `<span class="num">${i}</span>`;
+
+        }
+
+
+        return `
+
+          <div class="seller">
+
+            <div class="row">
+
+              <div>
+
+                <div class="name">
+                  ${nome}
+                </div>
+
+                <div class="total">
+                  Total hoje:
+                  <b>${t}</b>
+                </div>
+
+              </div>
+
+              <div class="actions">
+                ${botoes}
+              </div>
+
+            </div>
+
+            <div class="numbers">
+              ${nums}
+            </div>
+
+          </div>
+
+        `;
+
+      }).join("");
+
+
+  bloquearBotoes(
+    sincronizando
+  );
+
+
+  renderHistorico();
+
+}
+
+
+/* ==========================================
+   HISTÓRICO DE HOJE
+========================================== */
+
+function renderHistorico(){
+
+  const q =
+    (
+      document
+        .getElementById("busca")
+        .value || ""
+    ).toLowerCase();
+
+
+  const sistemas =
+    aba === "todos"
+      ? ["ztalk","hubspot"]
+      : [aba];
+
 
   let lista = [];
 
-  sistemas.forEach(s => {
-    dados[s].historico.forEach(x => {
-      lista.push({...x, sistema:s});
-    });
-  });
 
-  lista.sort((a,b) =>
-    Number(b.ordem || 0) - Number(a.ordem || 0)
+  sistemas.forEach(
+    sistema => {
+
+      dados[sistema]
+        .historico
+        .forEach(x => {
+
+          lista.push({
+            ...x,
+            sistema:sistema
+          });
+
+        });
+
+    }
   );
 
-  lista = lista.filter(x =>
-    `${x.nome} ${x.sistema} ${x.hora}`
-      .toLowerCase().includes(q)
+
+  lista.sort(
+    (a,b) =>
+      Number(b.ordem || 0) -
+      Number(a.ordem || 0)
   );
 
-  const el = document.getElementById("historico");
 
-  el.innerHTML = lista.length
-    ? lista.slice(0,50).map(x => `
-      <div class="history-item">
-        <div class="info">
-          <span>✅</span>
-          <b>${x.nome}</b>
-          <span>Lead #${x.numero}</span>
-          <span class="badge ${x.sistema === "ztalk" ? "green" : "blue"}">
-            ${x.sistema.toUpperCase()}
-          </span>
-          <span class="badge">${x.hora}</span>
-          <span class="badge">${x.data}</span>
+  lista =
+    lista.filter(x =>
+
+      `${x.nome} ${x.sistema} ${x.hora}`
+        .toLowerCase()
+        .includes(q)
+
+    );
+
+
+  const el =
+    document
+      .getElementById("historico");
+
+
+  el.innerHTML =
+
+    lista.length
+
+      ? lista
+          .slice(0,50)
+          .map(x => `
+
+            <div class="history-item">
+
+              <div class="info">
+
+                <span>✅</span>
+
+                <b>${x.nome}</b>
+
+                <span>
+                  Lead #${x.numero}
+                </span>
+
+                <span
+                  class="badge ${
+                    x.sistema === "ztalk"
+                      ? "green"
+                      : "blue"
+                  }"
+                >
+                  ${x.sistema.toUpperCase()}
+                </span>
+
+                <span class="badge">
+                  ${x.hora}
+                </span>
+
+                <span class="badge">
+                  ${x.data}
+                </span>
+
+              </div>
+
+            </div>
+
+          `)
+          .join("")
+
+      : `
+        <div class="empty">
+          Nenhum envio encontrado hoje.
         </div>
-      </div>
-    `).join("")
-    : '<div class="empty">Nenhum envio encontrado.</div>';
+      `;
+
 }
 
-// ==========================================
-// INICIAR
-// ==========================================
+
+/* ==========================================
+   INICIAR
+========================================== */
 
 atualizar();
 
-// Sincronização compartilhada a cada 2 segundos
-setInterval(atualizar, 2000);
+
+/*
+  Atualiza a cada 2 segundos.
+
+  Quando virar o dia, a função
+  filtrarHoje() automaticamente
+  ignora os registros de ontem.
+*/
+
+setInterval(
+  atualizar,
+  2000
+);
+
+
+/*
+  Também verifica a virada do dia
+  mesmo que não exista nenhum novo lead.
+*/
+
+setInterval(
+  () => {
+
+    render();
+
+  },
+  30000
+);
 
 </script>
+
 </body>
 </html>
+```
