@@ -5,26 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Controle de Leads — Ztalk / HubSpot</title>
 <style>
-*{box-sizing:border-box}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;font-family:Arial,sans-serif;background:#f3f4f6;color:#111827}
 header{background:#111827;color:#fff;padding:24px 18px;text-align:center}
 header h1{margin:0 0 6px;font-size:27px}
 header p{margin:0;color:#d1d5db}
 .tabs{max-width:900px;margin:20px auto 0;padding:0 16px;display:flex;gap:10px}
 .tab{flex:1;background:#d1d5db;color:#374151;font-size:17px}
-.tab.active{background:#111827;color:white}
+.tab.active{background:#111827;color:#fff}
 .container{max-width:900px;margin:18px auto;padding:0 16px}
-.top{display:flex;justify-content:flex-end;margin-bottom:16px}
-button{border:0;border-radius:10px;padding:11px 15px;font-weight:700;cursor:pointer}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:10px}
+#sync{font-size:13px;color:#6b7280}
+#sync.pend{color:#b45309}
+#sync.ok{color:#15803d}
+button{border:0;border-radius:10px;padding:11px 15px;font-weight:700;cursor:pointer;touch-action:manipulation}
 .reset{background:#fee2e2;color:#991b1b}
-.card{background:white;border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:0 3px 12px #00000012}
+.card{background:#fff;border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:0 3px 12px #00000012}
 .row{display:flex;align-items:center;justify-content:space-between;gap:15px}
 .name{font-size:21px;font-weight:800}
 .total{font-size:15px;color:#6b7280;margin-top:4px}
-.plus{background:#111827;color:white;font-size:16px;padding:13px 20px;min-width:85px}
+.plus{background:#111827;color:#fff;font-size:16px;padding:13px 20px;min-width:85px}
+.plus:active{transform:scale(.94);background:#374151}
 .numbers{display:flex;flex-wrap:wrap;gap:7px;margin-top:15px}
-.num{width:35px;height:35px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:#16a34a;color:white;font-weight:700}
-.history{margin-top:24px;background:white;border-radius:16px;padding:18px;box-shadow:0 3px 12px #00000012}
+.num{width:35px;height:35px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:#16a34a;color:#fff;font-weight:700}
+.history{margin-top:24px;background:#fff;border-radius:16px;padding:18px;box-shadow:0 3px 12px #00000012}
 .history h2{margin-top:0}
 .item{padding:10px 0;border-bottom:1px solid #e5e7eb}
 .item:last-child{border-bottom:0}
@@ -40,16 +44,16 @@ button{border:0;border-radius:10px;padding:11px 15px;font-weight:700;cursor:poin
 </header>
 
 <div class="tabs">
-  <button id="tab-ztalk" class="tab active" onclick="trocar('ztalk')">🟢 ZTALK</button>
-  <button id="tab-hubspot" class="tab" onclick="trocar('hubspot')">🔵 HUBSPOT</button>
+  <button id="tab-ztalk" class="tab active" data-aba="ztalk">🟢 ZTALK</button>
+  <button id="tab-hubspot" class="tab" data-aba="hubspot">🔵 HUBSPOT</button>
 </div>
 
 <div class="container">
   <div class="top">
-    <button class="reset" onclick="resetar()">🗑️ Zerar esta aba</button>
+    <span id="sync"></span>
+    <button class="reset" id="btn-reset">🗑️ Zerar esta aba</button>
   </div>
   <div id="vendedores"></div>
-
   <div class="history">
     <h2>🕐 Histórico</h2>
     <div id="historico"></div>
@@ -57,61 +61,160 @@ button{border:0;border-radius:10px;padding:11px 15px;font-weight:700;cursor:poin
 </div>
 
 <script>
-const nomes=["Rubens","Neto","Adriana","Gabi","Taina","Neia","Pedro"];
-const chave="controleLeadsZtalkHubspot";
-const vazio=()=>({contagens:Object.fromEntries(nomes.map(n=>[n,0])),historico:[]});
-let dados=JSON.parse(localStorage.getItem(chave)||"null")||{ztalk:vazio(),hubspot:vazio()};
-let aba="ztalk";
+// ====== CONFIGURAÇÃO ======
+// Cole aqui a URL do Web App do Google Apps Script (termina em /exec).
+// Deixe vazio para usar só o contador local.
+const SHEETS_URL = "";
 
-function salvar(){localStorage.setItem(chave,JSON.stringify(dados));}
+const nomes = ["Rubens","Neto","Adriana","Gabi","Taina","Neia","Pedro"];
+const CHAVE = "controleLeadsZtalkHubspot";
+const CHAVE_FILA = "controleLeadsFila";
 
-function trocar(nova){
-  aba=nova;
-  document.getElementById("tab-ztalk").classList.toggle("active",aba==="ztalk");
-  document.getElementById("tab-hubspot").classList.toggle("active",aba==="hubspot");
-  render();
+// ====== ESTADO ======
+const vazio = () => ({contagens:Object.fromEntries(nomes.map(n=>[n,0])), historico:[]});
+const ler = (k, padrao) => { try { return JSON.parse(localStorage.getItem(k)) ?? padrao; } catch { return padrao; } };
+
+let dados = ler(CHAVE, null) || {ztalk:vazio(), hubspot:vazio()};
+let fila = ler(CHAVE_FILA, []);
+let aba = "ztalk";
+let enviando = false;
+let timerEnvio = null;
+
+const $ = id => document.getElementById(id);
+const salvar = () => localStorage.setItem(CHAVE, JSON.stringify(dados));
+const salvarFila = () => localStorage.setItem(CHAVE_FILA, JSON.stringify(fila));
+
+// ====== ENVIO PARA A PLANILHA (em segundo plano, nunca bloqueia a tela) ======
+function statusSync(){
+  const el = $("sync");
+  if(!SHEETS_URL){ el.textContent = ""; return; }
+  if(fila.length){ el.textContent = "⏳ Sincronizando " + fila.length + "…"; el.className = "pend"; }
+  else { el.textContent = "✅ Planilha em dia"; el.className = "ok"; }
 }
 
+function agendarEnvio(rapido){
+  if(!SHEETS_URL) return;
+  clearTimeout(timerEnvio);
+  // 250ms agrupa cliques seguidos em um único envio
+  timerEnvio = setTimeout(enviar, rapido ? 0 : 250);
+}
+
+async function enviar(){
+  if(!SHEETS_URL || enviando || !fila.length) return statusSync();
+  enviando = true;
+  const lote = fila.slice(0, 50);
+  try{
+    await fetch(SHEETS_URL, {
+      method: "POST",
+      mode: "no-cors",                         // evita preflight (mais rápido)
+      headers: {"Content-Type":"text/plain"},
+      body: JSON.stringify(lote),
+      keepalive: true                          // continua mesmo se fechar a aba
+    });
+    const ids = new Set(lote.map(x=>x.id));
+    fila = fila.filter(x=>!ids.has(x.id));
+    salvarFila();
+  }catch(e){
+    // sem internet: mantém na fila e tenta de novo depois
+  }finally{
+    enviando = false;
+    statusSync();
+    if(fila.length) setTimeout(enviar, 3000);
+  }
+}
+
+window.addEventListener("online", ()=>agendarEnvio(true));
+document.addEventListener("visibilitychange", ()=>{ if(document.hidden) agendarEnvio(true); });
+window.addEventListener("pagehide", ()=>agendarEnvio(true));
+
+// ====== AÇÕES ======
 function adicionar(nome){
-  const d=dados[aba];
-  d.contagens[nome]++;
-  const numero=d.contagens[nome];
-  const agora=new Date();
-  const hora=agora.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
-  d.historico.unshift({nome,numero,hora});
+  const d = dados[aba];
+  const numero = ++d.contagens[nome];
+  const agora = new Date();
+  const hora = agora.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+  d.historico.unshift({nome, numero, hora});
   salvar();
-  render();
+
+  // 1) atualiza a tela na hora
+  atualizarCard(nome);
+  atualizarHistorico();
+
+  // 2) registra na planilha em segundo plano
+  if(SHEETS_URL){
+    fila.push({
+      id: agora.getTime() + "-" + Math.random().toString(36).slice(2,7),
+      origem: aba === "ztalk" ? "ZTALK" : "HUBSPOT",
+      vendedor: nome,
+      numero,
+      data: agora.toLocaleDateString("pt-BR"),
+      hora
+    });
+    salvarFila();
+    statusSync();
+    agendarEnvio(false);
+  }
 }
 
 function resetar(){
-  const nome=aba==="ztalk"?"ZTALK":"HUBSPOT";
-  if(!confirm("Zerar a contagem e o histórico do "+nome+"?")) return;
-  dados[aba]=vazio();
+  const nome = aba === "ztalk" ? "ZTALK" : "HUBSPOT";
+  if(!confirm("Zerar a contagem e o histórico do " + nome + "?")) return;
+  dados[aba] = vazio();
   salvar();
   render();
 }
 
-function render(){
-  const d=dados[aba];
-  document.getElementById("vendedores").innerHTML=nomes.map(nome=>{
-    const total=d.contagens[nome]||0;
-    let nums="";
-    for(let i=1;i<=total;i++) nums+=`<div class="num">${i}</div>`;
-    return `<div class="card">
-      <div class="row">
-        <div><div class="name">${nome}</div><div class="total">Total: <b>${total}</b> lead${total===1?"":"s"}</div></div>
-        <button class="plus" onclick="adicionar('${nome}')">+1</button>
-      </div>
-      <div class="numbers">${nums||'<span class="total">Nenhum lead enviado ainda.</span>'}</div>
-    </div>`;
-  }).join("");
+function trocar(nova){
+  aba = nova;
+  $("tab-ztalk").classList.toggle("active", aba === "ztalk");
+  $("tab-hubspot").classList.toggle("active", aba === "hubspot");
+  render();
+}
 
-  const hist=document.getElementById("historico");
-  hist.innerHTML=d.historico.length
-    ? d.historico.map(x=>`<div class="item">✅ <b>${x.nome}</b> — Lead #${x.numero} <span class="badge">${x.hora}</span></div>`).join("")
+// ====== RENDER ======
+function htmlCard(nome){
+  const total = dados[aba].contagens[nome] || 0;
+  return `<div class="row">
+      <div><div class="name">${nome}</div>
+      <div class="total">Total: <b>${total}</b> lead${total===1?"":"s"}</div></div>
+      <button class="plus" data-nome="${nome}">+1</button>
+    </div>
+    <div class="numbers">${numeros(total)}</div>`;
+}
+function numeros(total){
+  if(!total) return '<span class="total">Nenhum lead enviado ainda.</span>';
+  let s = ""; for(let i=1;i<=total;i++) s += `<div class="num">${i}</div>`;
+  return s;
+}
+
+function atualizarCard(nome){
+  const el = document.querySelector(`.card[data-card="${nome}"]`);
+  if(el) el.innerHTML = htmlCard(nome);   // só o card clicado, não a tela toda
+}
+
+function atualizarHistorico(){
+  const h = dados[aba].historico;
+  $("historico").innerHTML = h.length
+    ? h.slice(0,100).map(x=>`<div class="item">✅ <b>${x.nome}</b> — Lead #${x.numero} <span class="badge">${x.hora}</span></div>`).join("")
     : '<div class="empty">Nenhum lead enviado nesta aba ainda.</div>';
 }
+
+function render(){
+  $("vendedores").innerHTML = nomes.map(n=>`<div class="card" data-card="${n}">${htmlCard(n)}</div>`).join("");
+  atualizarHistorico();
+  statusSync();
+}
+
+// ====== EVENTOS (delegação: um único listener) ======
+$("vendedores").addEventListener("click", e=>{
+  const b = e.target.closest(".plus");
+  if(b) adicionar(b.dataset.nome);
+});
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click", ()=>trocar(b.dataset.aba)));
+$("btn-reset").addEventListener("click", resetar);
+
 render();
+agendarEnvio(true);   // reenvia o que ficou pendente de antes
 </script>
 </body>
 </html>
