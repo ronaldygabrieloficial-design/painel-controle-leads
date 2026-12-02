@@ -63,7 +63,6 @@ button{border:0;border-radius:10px;padding:11px 15px;font-weight:700;cursor:poin
 <script>
 // ====== CONFIGURAÇÃO ======
 // Cole aqui a URL do Web App do Google Apps Script (termina em /exec).
-// Deixe vazio para usar só o contador local.
 const SHEETS_URL = "";
 
 const nomes = ["Rubens","Neto","Adriana","Gabi","Taina","Neia","Pedro"];
@@ -72,22 +71,25 @@ const CHAVE_FILA = "controleLeadsFila";
 
 // ====== ESTADO ======
 const vazio = () => ({contagens:Object.fromEntries(nomes.map(n=>[n,0])), historico:[]});
-const ler = (k, padrao) => { try { return JSON.parse(localStorage.getItem(k)) ?? padrao; } catch { return padrao; } };
+const ler = (k, padrao) => { try { return JSON.parse(localStorage.getItem(k)) ?? padrao; } catch(e) { return padrao; } };
 
 let dados = ler(CHAVE, null) || {ztalk:vazio(), hubspot:vazio()};
 let fila = ler(CHAVE_FILA, []);
 let aba = "ztalk";
 let enviando = false;
 let timerEnvio = null;
+let versao = 0;   // muda a cada clique/envio, para descartar leituras da planilha desatualizadas
 
 const $ = id => document.getElementById(id);
-const salvar = () => localStorage.setItem(CHAVE, JSON.stringify(dados));
-const salvarFila = () => localStorage.setItem(CHAVE_FILA, JSON.stringify(fila));
+const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(dados)); } catch(e){} };
+const salvarFila = () => { try { localStorage.setItem(CHAVE_FILA, JSON.stringify(fila)); } catch(e){} };
+const hoje = () => new Date().toLocaleDateString("pt-BR");
 
-// ====== ENVIO PARA A PLANILHA (em segundo plano, nunca bloqueia a tela) ======
-function statusSync(){
+// ====== SINCRONIZAÇÃO ======
+function statusSync(msg){
   const el = $("sync");
   if(!SHEETS_URL){ el.textContent = ""; return; }
+  if(msg){ el.textContent = msg; el.className = ""; return; }
   if(fila.length){ el.textContent = "⏳ Sincronizando " + fila.length + "…"; el.className = "pend"; }
   else { el.textContent = "✅ Planilha em dia"; el.className = "ok"; }
 }
@@ -95,73 +97,97 @@ function statusSync(){
 function agendarEnvio(rapido){
   if(!SHEETS_URL) return;
   clearTimeout(timerEnvio);
-  // 250ms agrupa cliques seguidos em um único envio
   timerEnvio = setTimeout(enviar, rapido ? 0 : 250);
 }
 
 async function enviar(){
   if(!SHEETS_URL || enviando || !fila.length) return statusSync();
-  enviando = true;
+  enviando = true; versao++;
   const lote = fila.slice(0, 50);
   try{
     await fetch(SHEETS_URL, {
-      method: "POST",
-      mode: "no-cors",                         // evita preflight (mais rápido)
+      method: "POST", mode: "no-cors",
       headers: {"Content-Type":"text/plain"},
-      body: JSON.stringify(lote),
-      keepalive: true                          // continua mesmo se fechar a aba
+      body: JSON.stringify(lote), keepalive: true
     });
     const ids = new Set(lote.map(x=>x.id));
     fila = fila.filter(x=>!ids.has(x.id));
     salvarFila();
-  }catch(e){
-    // sem internet: mantém na fila e tenta de novo depois
-  }finally{
-    enviando = false;
+  }catch(e){ /* sem internet: fica na fila */ }
+  finally{
+    enviando = false; versao++;
     statusSync();
     if(fila.length) setTimeout(enviar, 3000);
+    else setTimeout(carregarPlanilha, 2500);   // confere com a planilha depois de gravar
   }
 }
 
-window.addEventListener("online", ()=>agendarEnvio(true));
-document.addEventListener("visibilitychange", ()=>{ if(document.hidden) agendarEnvio(true); });
+// Lê a contagem de HOJE direto da planilha (a planilha é a fonte da verdade)
+function carregarPlanilha(){
+  if(!SHEETS_URL || enviando || fila.length) return;
+  const v = versao;
+  const cb = "cb" + Date.now();
+  const sc = document.createElement("script");
+  const limpar = () => { clearTimeout(t); delete window[cb]; sc.remove(); };
+  const t = setTimeout(limpar, 15000);
+  window[cb] = r => {
+    limpar();
+    if(v !== versao || fila.length || !r || !r.ztalk) return;   // algo mudou no meio: descarta
+    for(const k of ["ztalk","hubspot"]){
+      const d = vazio();
+      const rem = r[k] || {};
+      for(const n of nomes) d.contagens[n] = (rem.contagens && rem.contagens[n]) || 0;
+      d.historico = (rem.historico || []).slice(0,100);
+      dados[k] = d;
+    }
+    salvar(); render();
+  };
+  sc.onerror = limpar;
+  sc.src = SHEETS_URL + (SHEETS_URL.includes("?") ? "&" : "?") + "callback=" + cb + "&dia=" + encodeURIComponent(hoje());
+  document.head.appendChild(sc);
+}
+
+window.addEventListener("online", ()=>{ agendarEnvio(true); carregarPlanilha(); });
+document.addEventListener("visibilitychange", ()=>{ if(document.hidden) agendarEnvio(true); else carregarPlanilha(); });
 window.addEventListener("pagehide", ()=>agendarEnvio(true));
+setInterval(()=>{ if(!document.hidden) carregarPlanilha(); }, 20000);
 
 // ====== AÇÕES ======
+function itemFila(vendedor, numero, agora, hora){
+  return {
+    id: agora.getTime() + "-" + Math.random().toString(36).slice(2,7),
+    origem: aba === "ztalk" ? "ZTALK" : "HUBSPOT",
+    vendedor, numero, data: hoje(), hora
+  };
+}
+
 function adicionar(nome){
   const d = dados[aba];
   const numero = ++d.contagens[nome];
   const agora = new Date();
   const hora = agora.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
   d.historico.unshift({nome, numero, hora});
+  versao++;
   salvar();
-
-  // 1) atualiza a tela na hora
   atualizarCard(nome);
   atualizarHistorico();
-
-  // 2) registra na planilha em segundo plano
   if(SHEETS_URL){
-    fila.push({
-      id: agora.getTime() + "-" + Math.random().toString(36).slice(2,7),
-      origem: aba === "ztalk" ? "ZTALK" : "HUBSPOT",
-      vendedor: nome,
-      numero,
-      data: agora.toLocaleDateString("pt-BR"),
-      hora
-    });
-    salvarFila();
-    statusSync();
-    agendarEnvio(false);
+    fila.push(itemFila(nome, numero, agora, hora));
+    salvarFila(); statusSync(); agendarEnvio(false);
   }
 }
 
 function resetar(){
   const nome = aba === "ztalk" ? "ZTALK" : "HUBSPOT";
-  if(!confirm("Zerar a contagem e o histórico do " + nome + "?")) return;
+  if(!confirm("Zerar a contagem de hoje e o histórico do " + nome + "?")) return;
   dados[aba] = vazio();
-  salvar();
-  render();
+  versao++;
+  salvar(); render();
+  if(SHEETS_URL){
+    const agora = new Date();
+    fila.push(itemFila("RESET", 0, agora, agora.toLocaleTimeString("pt-BR")));
+    salvarFila(); statusSync(); agendarEnvio(false);
+  }
 }
 
 function trocar(nova){
@@ -172,6 +198,11 @@ function trocar(nova){
 }
 
 // ====== RENDER ======
+function numeros(total){
+  if(!total) return '<span class="total">Nenhum lead enviado ainda.</span>';
+  let s = ""; for(let i=1;i<=total;i++) s += `<div class="num">${i}</div>`;
+  return s;
+}
 function htmlCard(nome){
   const total = dados[aba].contagens[nome] || 0;
   return `<div class="row">
@@ -181,31 +212,23 @@ function htmlCard(nome){
     </div>
     <div class="numbers">${numeros(total)}</div>`;
 }
-function numeros(total){
-  if(!total) return '<span class="total">Nenhum lead enviado ainda.</span>';
-  let s = ""; for(let i=1;i<=total;i++) s += `<div class="num">${i}</div>`;
-  return s;
-}
-
 function atualizarCard(nome){
   const el = document.querySelector(`.card[data-card="${nome}"]`);
-  if(el) el.innerHTML = htmlCard(nome);   // só o card clicado, não a tela toda
+  if(el) el.innerHTML = htmlCard(nome);
 }
-
 function atualizarHistorico(){
   const h = dados[aba].historico;
   $("historico").innerHTML = h.length
     ? h.slice(0,100).map(x=>`<div class="item">✅ <b>${x.nome}</b> — Lead #${x.numero} <span class="badge">${x.hora}</span></div>`).join("")
     : '<div class="empty">Nenhum lead enviado nesta aba ainda.</div>';
 }
-
 function render(){
   $("vendedores").innerHTML = nomes.map(n=>`<div class="card" data-card="${n}">${htmlCard(n)}</div>`).join("");
   atualizarHistorico();
   statusSync();
 }
 
-// ====== EVENTOS (delegação: um único listener) ======
+// ====== EVENTOS ======
 $("vendedores").addEventListener("click", e=>{
   const b = e.target.closest(".plus");
   if(b) adicionar(b.dataset.nome);
@@ -214,7 +237,7 @@ document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click", ()=>tro
 $("btn-reset").addEventListener("click", resetar);
 
 render();
-agendarEnvio(true);   // reenvia o que ficou pendente de antes
+if(fila.length) agendarEnvio(true); else carregarPlanilha();
 </script>
 </body>
 </html>
