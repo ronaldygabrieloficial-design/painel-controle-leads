@@ -66,7 +66,7 @@ button{border:0;border-radius:10px;padding:11px 15px;font-weight:700;cursor:poin
 // Deixe vazio para usar só o contador local.
 const SHEETS_URL = "";
 
-const nomes = ["Rubens","Neto","Adriana","Gabi","Taina","Neia","Pedro"];
+const nomes = ["Rubens","Adriana","Taina","Pedro","Gabi","GIOVANA"];
 const CHAVE = "controleLeadsZtalkHubspot";
 const CHAVE_FILA = "controleLeadsFila";
 
@@ -76,6 +76,12 @@ const ler = (k, padrao) => { try { return JSON.parse(localStorage.getItem(k)) ??
 
 let dados = ler(CHAVE, null) || {ztalk:vazio(), hubspot:vazio()};
 let fila = ler(CHAVE_FILA, []);
+// garante que vendedores novos apareçam mesmo com dados já salvos no navegador
+["ztalk","hubspot"].forEach(k=>{
+  dados[k] = dados[k] || vazio();
+  dados[k].contagens = dados[k].contagens || {};
+  nomes.forEach(n=>{ if(typeof dados[k].contagens[n] !== "number") dados[k].contagens[n] = 0; });
+});
 let aba = "ztalk";
 let enviando = false;
 let timerEnvio = null;
