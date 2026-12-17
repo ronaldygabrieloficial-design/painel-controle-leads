@@ -359,3 +359,45 @@ function renderHistorico(){
           <div class="info">
             <span>✅</span>
             <b>${x.nome}</b>
+            <span>Lead #${x.numero}</span>
+            <span class="badge ${x.sistema === "ztalk" ? "green" : "blue"}">
+              ${x.sistema.toUpperCase()}
+            </span>
+            <span class="badge">${x.hora}</span>
+            <span class="badge">${x.data}</span>
+          </div>
+        </div>
+      `).join("")
+    : `<div class="empty">Nenhum envio encontrado hoje.</div>`;
+}
+
+
+/* INICIAR */
+carregar();
+render();
+
+
+/* Se a página ficar aberta na virada do dia, zera sozinha */
+setInterval(() => {
+  const texto = localStorage.getItem(CHAVE);
+  if(texto){
+    try{
+      if(JSON.parse(texto).data !== hoje()){
+        carregar();
+        render();
+      }
+    }catch(e){}
+  }
+}, 30000);
+
+
+/* Se você abrir a página em duas abas, elas ficam iguais */
+window.addEventListener("storage", () => {
+  carregar();
+  render();
+});
+
+</script>
+
+</body>
+</html>
